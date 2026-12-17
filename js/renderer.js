@@ -1,305 +1,416 @@
-// js/app.js — уся логіка сторінки:
-// перемикання екранів, пошук, обране, бронювання, акаунт.
-// Дані поки зберігаємо в localStorage (пам'ять програми).
-// Коли додамо MongoDB — замінимо тільки функції load/save та роботу з акаунтом.
+"use strict";
 
-// ======================= ДАНІ (стан програми) =======================
+/* Дані (BOOKS, CATEGORIES) беремо з data/books.js */
 
-// Безпечно читаємо збережене значення з localStorage
+
+/* ===== Стан ===== */
+const state = {
+  category: "Усі",
+  sort: "popular",
+  query: "",
+  favorites: load("pvd:favorites", []),
+  user: load("pvd:user", null),
+  slide: 0
+};
+
 function load(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
-  } catch (e) {
-    return fallback;
-  }
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
 }
-
-// Зберігаємо значення в localStorage
 function save(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch (e) {
-    console.error('Не вдалося зберегти', key, e);
-  }
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* ігноруємо */ }
 }
 
-let favorites    = load('favorites', []);     // масив id книг в обраному
-let reservations = load('reservations', []);  // масив id заброньованих книг
-let user         = load('user', null);        // { name, email } або null, якщо не увійшли
-let searchQuery  = '';                        // поточний пошуковий запит
+/* ===== Допоміжні ===== */
+const $ = (sel) => document.querySelector(sel);
+const money = (n) => `${n} ₴`;
+const isFav = (id) => state.favorites.includes(id);
+const norm = (s) => s.toLowerCase().replace(/[’'`ʼ]/g, "'");
 
-// ======================= ДОПОМІЖНІ ФУНКЦІЇ =======================
-
-// Скорочення для document.getElementById
-const $ = (id) => document.getElementById(id);
-
-// Створює HTML-елемент з текстом (textContent — безпечно, без вставки HTML)
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
+function coverHTML(book, size = "") {
+  const [c1, c2] = book.colors;
+  const ink = book.ink || "#ffffff";
+  return `
+    <div class="cover ${size}" style="--c1:${c1};--c2:${c2};--ink:${ink}" aria-hidden="true">
+      <span class="cover__author">${book.author}</span>
+      <span><span class="cover__line"></span><span class="cover__title">${book.title}</span></span>
+    </div>`;
 }
 
-// Знаходить книгу за id
-function getBook(id) {
-  return BOOKS.find((b) => b.id === id);
+const heartSVG = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg>';
+
+let toastTimer;
+function toast(msg) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
 }
 
-// ======================= КАРТКА КНИГИ =======================
+/* ===== Екрани: висота шапки, навігація, активна крапка ===== */
+const header = $("#header");
+function syncHeaderHeight() {
+  document.documentElement.style.setProperty("--header-h", header.offsetHeight + "px");
+}
+syncHeaderHeight();
+window.addEventListener("resize", syncHeaderHeight);
+if ("ResizeObserver" in window) new ResizeObserver(syncHeaderHeight).observe(header);
 
-function createBookCard(book) {
-  const card = el('div', 'book-card');
-  card.appendChild(el('div', 'book-cover', '📖'));
-  card.appendChild(el('div', 'book-title', book.title));
-  card.appendChild(el('div', 'book-author', book.author));
-
-  // Якщо є акаунт — показуємо знижку (приклад: 5%)
-  const price = user ? Math.round(book.price * 0.95) : book.price;
-  card.appendChild(el('div', 'book-price', price + ' грн' + (user ? ' (зі знижкою)' : '')));
-
-  const buttons = el('div', 'book-buttons');
-
-  // Кнопка "Обране"
-  const isFav = favorites.includes(book.id);
-  const favBtn = el('button', '', isFav ? '❤ В обраному' : '♡ В обране');
-  favBtn.addEventListener('click', () => toggleFavorite(book.id));
-
-  // Кнопка "Забронювати"
-  const isReserved = reservations.includes(book.id);
-  const resBtn = el('button', 'primary', isReserved ? 'Заброньовано' : 'Забронювати');
-  resBtn.disabled = isReserved || !book.inStock;
-  resBtn.addEventListener('click', () => reserveBook(book.id));
-
-  buttons.appendChild(favBtn);
-  buttons.appendChild(resBtn);
-  card.appendChild(buttons);
-  return card;
+function goTo(id) {
+  const el = document.getElementById(id);
+  if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-// Малює список книг у контейнері
-function renderBooks(containerId, list) {
-  const container = $(containerId);
-  container.innerHTML = '';
-  if (list.length === 0) {
-    container.appendChild(el('p', 'hint', 'Нічого не знайдено.'));
-    return;
-  }
-  list.forEach((book) => container.appendChild(createBookCard(book)));
+const screenIds = ["screen-home", "screen-catalog", "screen-about"];
+function markActiveScreen(id) {
+  document.querySelectorAll(".sdot").forEach((d) => d.setAttribute("aria-current", d.dataset.target === id));
 }
-
-// ======================= ПЕРЕМИКАННЯ ЕКРАНІВ =======================
-
-function showPage(name) {
-  // ховаємо всі екрани, показуємо потрібний
-  document.querySelectorAll('.page').forEach((p) => p.classList.add('hidden'));
-  $('page-' + name).classList.remove('hidden');
-
-  // підсвічуємо активну кнопку збоку
-  document.querySelectorAll('.nav-btn').forEach((b) => {
-    b.classList.toggle('active', b.dataset.page === name);
+function updateActiveScreen() {
+  const line = header.offsetHeight + window.innerHeight * 0.35;
+  let active = screenIds[0];
+  screenIds.forEach((id) => {
+    if (document.getElementById(id).getBoundingClientRect().top <= line) active = id;
   });
+  markActiveScreen(active);
+}
+window.addEventListener("scroll", updateActiveScreen, { passive: true });
+window.addEventListener("resize", updateActiveScreen);
+
+/* ===== Фільтрація та сортування ===== */
+function getVisibleBooks() {
+  const q = norm(state.query.trim());
+  const list = BOOKS.filter((b) =>
+    (state.category === "Усі" || b.category === state.category) &&
+    (!q || norm(b.title).includes(q) || norm(b.author).includes(q))
+  );
+  const by = {
+    popular:   (a, b) => b.popularity - a.popularity,
+    priceAsc:  (a, b) => a.price - b.price,
+    priceDesc: (a, b) => b.price - a.price,
+    author:    (a, b) => a.author.localeCompare(b.author, "uk"),
+    title:     (a, b) => a.title.localeCompare(b.title, "uk"),
+    yearAsc:   (a, b) => a.year - b.year,
+    yearDesc:  (a, b) => b.year - a.year
+  };
+  return list.sort(by[state.sort]);
 }
 
-// ======================= МАЛЮВАННЯ ЕКРАНІВ =======================
-
-// Головна: бестселлери
-function renderHome() {
-  renderBooks('bestsellers-list', BOOKS.filter((b) => b.bestseller));
+/* ===== Категорії ===== */
+function renderCategories() {
+  $("#categories").innerHTML = CATEGORIES.map((c) => {
+    const n = c === "Усі" ? BOOKS.length : BOOKS.filter((b) => b.category === c).length;
+    return `<li><button type="button" class="cat-btn" data-cat="${c}" aria-pressed="${c === state.category}">
+      <span>${c}</span><small>${n}</small></button></li>`;
+  }).join("");
 }
 
-// Каталог: книги в наявності (+ фільтр пошуку)
-function renderCatalog() {
-  const q = searchQuery.trim().toLowerCase();
-  let list = BOOKS.filter((b) => b.inStock);
+/* ===== Каталог ===== */
+function renderGrid() {
+  const books = getVisibleBooks();
+  $("#grid").innerHTML = books.map((b) => `
+    <article class="card">
+      <button class="heart" type="button" data-fav="${b.id}" aria-pressed="${isFav(b.id)}"
+        aria-label="${isFav(b.id) ? "Прибрати з обраного" : "Додати в обране"}: ${b.title}">${heartSVG}</button>
+      <button class="card__open" type="button" data-open="${b.id}" aria-label="Детальніше про книгу «${b.title}»">
+        ${coverHTML(b)}
+        <h3 class="card__title">${b.title}</h3>
+        <p class="card__author">${b.author}</p>
+      </button>
+      <div class="card__meta">
+        <span class="card__tag">${b.category}</span>
+        <span class="card__price">${money(b.price)}</span>
+      </div>
+    </article>`).join("");
 
-  if (q) {
-    // шукаємо і в назві, і в авторі
-    list = list.filter((b) =>
-      b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q)
-    );
-    $('catalog-hint').textContent = 'Результати пошуку: «' + searchQuery + '»';
+  $("#empty").hidden = books.length > 0;
+  const n = books.length;
+  const word = n % 10 === 1 && n % 100 !== 11 ? "книга" : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? "книги" : "книг";
+  $("#resultCount").textContent = `${n} ${word}`;
+}
+
+/* ===== Банер (екран 1) ===== */
+const popular = [...BOOKS].sort((a, b) => b.popularity - a.popularity).slice(0, 5);
+let autoplay;
+
+function renderBanner() {
+  $("#bannerTrack").innerHTML = popular.map((b, i) => `
+    <div class="slide" role="group" aria-roledescription="слайд" aria-label="${i + 1} з ${popular.length}">
+      <div class="slide__cover">${coverHTML(b)}</div>
+      <div class="slide__info">
+        <p class="slide__author">№${i + 1} · ${b.author}, ${b.year}</p>
+        <h2 class="slide__title">${b.title}</h2>
+        <p class="slide__desc">${b.desc}</p>
+        <div class="slide__row">
+          <span class="slide__price">${money(b.price)}</span>
+          <button class="btn" type="button" data-open="${b.id}">Детальніше</button>
+          <button class="btn btn--ghost" type="button" data-fav="${b.id}">${isFav(b.id) ? "В обраному ♥" : "В обране ♡"}</button>
+        </div>
+      </div>
+    </div>`).join("");
+
+  $("#bannerDots").innerHTML = popular.map((_, i) =>
+    `<button class="dot" type="button" data-slide="${i}" aria-label="Слайд ${i + 1}" aria-current="${i === state.slide}"></button>`).join("");
+  moveSlide(state.slide);
+}
+
+function moveSlide(i) {
+  state.slide = (i + popular.length) % popular.length;
+  $("#bannerTrack").style.transform = `translateX(-${state.slide * 100}%)`;
+  document.querySelectorAll(".dot").forEach((d, idx) => d.setAttribute("aria-current", idx === state.slide));
+}
+
+function startAutoplay() {
+  stopAutoplay();
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  autoplay = setInterval(() => moveSlide(state.slide + 1), 6000);
+}
+function stopAutoplay() { clearInterval(autoplay); }
+
+/* ===== Обране ===== */
+function updateFavCount() {
+  const badge = $("#favCount");
+  badge.textContent = state.favorites.length;
+  badge.hidden = state.favorites.length === 0;
+}
+
+function toggleFav(id) {
+  const book = BOOKS.find((b) => b.id === id);
+  if (!book) return;
+  if (isFav(id)) {
+    state.favorites = state.favorites.filter((x) => x !== id);
+    toast(`«${book.title}» прибрано з обраного`);
   } else {
-    $('catalog-hint').textContent = '';
+    state.favorites.push(id);
+    toast(`«${book.title}» додано в обране`);
   }
-  renderBooks('catalog-list', list);
+  save("pvd:favorites", state.favorites);
+  updateFavCount();
+  renderGrid();
+  renderBanner();
+  if ($("#favModal").open) renderFavList();
+  if ($("#bookModal").open) openBook(id);
 }
 
-// Перемалювати все (викликаємо після будь-якої зміни)
-function renderAll() {
-  renderHome();
-  renderCatalog();
-  renderFavorites();
-  renderAccount();
+function renderFavList() {
+  const items = state.favorites.map((id) => BOOKS.find((b) => b.id === id)).filter(Boolean);
+  $("#favEmpty").hidden = items.length > 0;
+  $("#favList").innerHTML = items.map((b) => `
+    <li class="fav-item">
+      ${coverHTML(b, "cover--sm")}
+      <div class="fav-item__info"><strong>${b.title}</strong><span>${b.author} · ${money(b.price)}</span></div>
+      <button class="rm" type="button" data-fav="${b.id}">Прибрати</button>
+    </li>`).join("");
 }
 
-// ======================= ОБРАНЕ =======================
-
-function toggleFavorite(id) {
-  if (favorites.includes(id)) {
-    favorites = favorites.filter((x) => x !== id);
-  } else {
-    favorites.push(id);
-  }
-  save('favorites', favorites);
-  renderAll();
+/* ===== Вікно книги ===== */
+function openBook(id) {
+  const b = BOOKS.find((x) => x.id === id);
+  if (!b) return;
+  $("#bookModalBody").innerHTML = `
+    <div class="detail">
+      ${coverHTML(b, "cover--lg")}
+      <div class="detail__info">
+        <h2 id="bookModalTitle">${b.title}</h2>
+        <p class="detail__author">${b.author} · ${b.year} · ${b.category}</p>
+        <p>${b.desc}</p>
+        <p class="detail__price">${money(b.price)}</p>
+        <div class="detail__buttons">
+          <button class="btn" type="button" data-fav="${b.id}">${isFav(b.id) ? "Прибрати з обраного" : "Додати в обране"}</button>
+          <button class="btn btn--ghost" type="button" data-close-go="screen-about">Забрати в магазині</button>
+        </div>
+      </div>
+    </div>`;
+  const dlg = $("#bookModal");
+  if (!dlg.open) dlg.showModal();
 }
 
-function renderFavorites() {
-  const box = $('favorites-list');
-  box.innerHTML = '';
-  if (favorites.length === 0) {
-    box.appendChild(el('p', 'hint', 'В обраному поки порожньо.'));
-    return;
-  }
-  favorites.forEach((id) => {
-    const book = getBook(id);
-    if (!book) return;
-    const row = el('div', 'list-item');
-    row.appendChild(el('span', '', book.title + ' — ' + book.author));
-    const del = el('button', '', 'Видалити');
-    del.addEventListener('click', () => toggleFavorite(id));
-    row.appendChild(del);
-    box.appendChild(row);
-  });
-}
-
-// ======================= БРОНЮВАННЯ =======================
-
-function reserveBook(id) {
-  if (!user) {
-    // бронювати можна й без акаунта, але підказуємо про знижки
-    alert('Порада: створіть акаунт, щоб отримувати персональні знижки.');
-  }
-  if (!reservations.includes(id)) {
-    reservations.push(id);
-    save('reservations', reservations);
-  }
-  alert('Книгу заброньовано! Прийдіть до книгарні, щоб забрати її.');
-  renderAll();
-}
-
-function cancelReservation(id) {
-  reservations = reservations.filter((x) => x !== id);
-  save('reservations', reservations);
-  renderAll();
-}
-
-// ======================= АКАУНТ =======================
+/* ===== Акаунт: реєстрація та вхід (демо: дані зберігаються лише в цьому браузері) ===== */
+const accounts = () => load("pvd:accounts", []);
 
 function renderAccount() {
-  const box = $('account-content');
-  box.innerHTML = '';
-
-  if (!user) {
-    // --- Форма створення акаунта ---
-    // УВАГА: паролів поки немає. Додамо їх разом з MongoDB (з хешуванням).
-    box.appendChild(el('p', '', 'Створіть акаунт, щоб отримувати персональні знижки.'));
-
-    box.appendChild(el('label', '', "Ім'я"));
-    const nameInput = el('input');
-    nameInput.id = 'reg-name';
-    box.appendChild(nameInput);
-
-    box.appendChild(el('label', '', 'Email'));
-    const emailInput = el('input');
-    emailInput.id = 'reg-email';
-    emailInput.type = 'email';
-    box.appendChild(emailInput);
-
-    const btn = el('button', 'main-btn', 'Створити акаунт');
-    btn.addEventListener('click', () => {
-      const name = nameInput.value.trim();
-      const email = emailInput.value.trim();
-      if (!name || !email) {
-        alert("Заповніть ім'я та email.");
-        return;
-      }
-      user = { name, email };
-      save('user', user);
-      renderAll();
-    });
-    box.appendChild(btn);
-    return;
+  const u = state.user;
+  $("#authBlock").hidden = !!u;
+  $("#profile").hidden = !u;
+  $("#accLabel").textContent = u ? u.name : "Акаунт";
+  if (u) {
+    $("#profileHello").textContent = `Вітаємо, ${u.name}!`;
+    $("#profileMail").textContent = u.contact || "";
   }
-
-  // --- Якщо акаунт вже є ---
-  box.appendChild(el('p', '', 'Вітаємо, ' + user.name + '!'));
-  box.appendChild(el('p', 'hint', 'Ваш email: ' + user.email + '. Ваша знижка: 5%.'));
-
-  box.appendChild(el('h3', '', 'Мої бронювання'));
-  if (reservations.length === 0) {
-    box.appendChild(el('p', 'hint', 'Бронювань поки немає.'));
-  }
-  reservations.forEach((id) => {
-    const book = getBook(id);
-    if (!book) return;
-    const row = el('div', 'list-item');
-    row.appendChild(el('span', '', book.title));
-    const cancel = el('button', '', 'Скасувати');
-    cancel.addEventListener('click', () => cancelReservation(id));
-    row.appendChild(cancel);
-    box.appendChild(row);
-  });
-
-  const logout = el('button', 'main-btn', 'Вийти з акаунта');
-  logout.addEventListener('click', () => {
-    user = null;
-    save('user', null);
-    renderAll();
-  });
-  box.appendChild(logout);
 }
 
-// ======================= ВІКНА ПОВЕРХ СТОРІНКИ =======================
+function normalizeContact(raw) {
+  const v = raw.trim();
+  if (v.includes("@")) return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? v.toLowerCase() : null;
+  let d = v.replace(/\D/g, "");
+  if (d.startsWith("380") && d.length === 12) d = "0" + d.slice(3);
+  return /^0\d{9}$/.test(d) ? d : null;
+}
 
-function openOverlay(id)  { $(id).classList.remove('hidden'); }
-function closeOverlay(id) { $(id).classList.add('hidden'); }
+async function hashPass(pass, salt) {
+  try {
+    const data = new TextEncoder().encode(salt + "|" + pass);
+    const buf = await crypto.subtle.digest("SHA-256", data);
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return btoa(unescape(encodeURIComponent(salt + "|" + pass)));
+  }
+}
 
-// ======================= ПОДІЇ (кліки) =======================
+function showError(id, msg) {
+  const el = $(id);
+  el.textContent = msg || "";
+  el.hidden = !msg;
+}
 
-// Кнопки бокового меню
-document.querySelectorAll('.nav-btn').forEach((btn) => {
-  btn.addEventListener('click', () => showPage(btn.dataset.page));
+function setTab(name) {
+  const login = name === "login";
+  $("#loginForm").hidden = !login;
+  $("#registerForm").hidden = login;
+  document.querySelectorAll("#authTabs .tab").forEach((t) => t.setAttribute("aria-selected", t.dataset.tab === name));
+  showError("#loginError");
+  showError("#registerError");
+}
+
+function finishAuth(account, greeting) {
+  state.user = { name: account.name, contact: account.contact };
+  save("pvd:user", state.user);
+  renderAccount();
+  toast(`${greeting}, ${account.name}!`);
+  $("#loginForm").reset();
+  $("#registerForm").reset();
+  $("#accModal").close();
+}
+
+document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
+
+$("#registerForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("#regName").value.trim();
+  const contact = normalizeContact($("#regContact").value);
+  const pass = $("#regPass").value;
+  if (name.length < 2) return showError("#registerError", "Введіть ім'я (щонайменше 2 символи).");
+  if (!contact) return showError("#registerError", "Введіть коректну пошту або номер телефону, наприклад 0981234567.");
+  if (pass.length < 6) return showError("#registerError", "Пароль має містити щонайменше 6 символів.");
+  const list = accounts();
+  if (list.some((a) => a.contact === contact)) return showError("#registerError", "Акаунт з такою поштою чи номером уже існує. Спробуйте увійти.");
+  const account = { name, contact, hash: await hashPass(pass, contact) };
+  list.push(account);
+  save("pvd:accounts", list);
+  finishAuth(account, "Дякуємо за реєстрацію");
 });
 
-// Кнопки в шапці
-$('btn-favorites').addEventListener('click', () => openOverlay('overlay-favorites'));
-$('btn-account').addEventListener('click', () => openOverlay('overlay-account'));
-
-// Хрестики закриття
-document.querySelectorAll('.close-btn').forEach((btn) => {
-  btn.addEventListener('click', () => closeOverlay(btn.dataset.close));
+$("#loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const contact = normalizeContact($("#loginId").value);
+  const pass = $("#loginPass").value;
+  if (!contact || !pass) return showError("#loginError", "Введіть пошту чи номер телефону та пароль.");
+  const account = accounts().find((a) => a.contact === contact);
+  if (!account || account.hash !== await hashPass(pass, contact)) {
+    return showError("#loginError", "Невірні дані для входу. Перевірте пошту, номер і пароль або зареєструйтеся.");
+  }
+  finishAuth(account, "З поверненням");
 });
 
-// Клік по затемненню (поза вікном) теж закриває
-document.querySelectorAll('.overlay').forEach((ov) => {
-  ov.addEventListener('click', (e) => {
-    if (e.target === ov) closeOverlay(ov.id);
-  });
+$("#logoutBtn").addEventListener("click", () => {
+  state.user = null;
+  try { localStorage.removeItem("pvd:user"); } catch { /* ігноруємо */ }
+  $("#loginForm").reset();
+  $("#registerForm").reset();
+  setTab("login");
+  renderAccount();
+  toast("Ви вийшли з акаунта");
 });
 
-// Пошук
-$('search-form').addEventListener('submit', (e) => {
-  e.preventDefault(); // щоб сторінка не перезавантажувалась
-  searchQuery = $('search-input').value;
-  renderCatalog();
-  showPage('catalog'); // результати показуємо в каталозі
+/* ===== Події ===== */
+document.addEventListener("click", (e) => {
+  const t = e.target;
+
+  const fav = t.closest("[data-fav]");
+  if (fav) { toggleFav(Number(fav.dataset.fav)); return; }
+
+  const open = t.closest("[data-open]");
+  if (open) { openBook(Number(open.dataset.open)); return; }
+
+  const cat = t.closest("[data-cat]");
+  if (cat) { state.category = cat.dataset.cat; renderCategories(); renderGrid(); return; }
+
+  const dot = t.closest("[data-slide]");
+  if (dot) { moveSlide(Number(dot.dataset.slide)); startAutoplay(); return; }
+
+  const go = t.closest("[data-close-go]");
+  if (go) { $("#bookModal").close(); goTo(go.dataset.closeGo); return; }
+
+  const target = t.closest("[data-target]");
+  if (target) { goTo(target.dataset.target); return; }
+
+  const closeBtn = t.closest("[data-close]");
+  if (closeBtn) { closeBtn.closest("dialog").close(); return; }
+
+  // клік по затемненню
+  if (t instanceof HTMLDialogElement) t.close();
 });
 
-// Перевірка зв'язку з main.js (через window.api з preload.js)
-$('ping-btn').addEventListener('click', async () => {
-  const out = $('ping-result');
+$("#sortSelect").addEventListener("change", (e) => { state.sort = e.target.value; renderGrid(); });
+
+$("#searchInput").addEventListener("input", (e) => {
+  state.query = e.target.value;
+  renderGrid();
+  if (state.query.trim()) {
+    const top = $("#screen-catalog").getBoundingClientRect().top;
+    if (top > header.offsetHeight + 80) goTo("screen-catalog");
+  }
+});
+$("#searchForm").addEventListener("submit", (e) => { e.preventDefault(); goTo("screen-catalog"); });
+
+$("#favBtn").addEventListener("click", () => { renderFavList(); $("#favModal").showModal(); });
+$("#accBtn").addEventListener("click", () => { renderAccount(); $("#accModal").showModal(); });
+
+$("#prevSlide").addEventListener("click", () => { moveSlide(state.slide - 1); startAutoplay(); });
+$("#nextSlide").addEventListener("click", () => { moveSlide(state.slide + 1); startAutoplay(); });
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("input, select, textarea") || document.querySelector("dialog[open]")) return;
+  if (e.key === "ArrowLeft")  { moveSlide(state.slide - 1); startAutoplay(); }
+  if (e.key === "ArrowRight") { moveSlide(state.slide + 1); startAutoplay(); }
+});
+
+const hero = $("#screen-home");
+hero.addEventListener("mouseenter", stopAutoplay);
+hero.addEventListener("mouseleave", startAutoplay);
+hero.addEventListener("focusin", stopAutoplay);
+hero.addEventListener("focusout", startAutoplay);
+
+// свайп на смартфонах
+let touchX = null;
+hero.addEventListener("touchstart", (e) => { touchX = e.touches[0].clientX; stopAutoplay(); }, { passive: true });
+hero.addEventListener("touchend", (e) => {
+  if (touchX !== null) {
+    const dx = e.changedTouches[0].clientX - touchX;
+    if (Math.abs(dx) > 40) moveSlide(state.slide + (dx < 0 ? 1 : -1));
+  }
+  touchX = null;
+  startAutoplay();
+}, { passive: true });
+
+/* ===== Перевірка зв'язку з main.js (через window.api з preload.js) ===== */
+$("#ping-btn").addEventListener("click", async () => {
+  const out = $("#ping-result");
   try {
     const response = await window.api.ping(); // { ok: true, data: 'pong' }
-    out.textContent = response.ok ? "Зв'язок є: " + response.data : 'Помилка відповіді';
+    out.textContent = response.ok ? `Зв'язок є: ${response.data}` : "Помилка відповіді";
   } catch (error) {
     out.textContent = "Не вдалося зв'язатися з main.js";
     console.error(error);
   }
+  toast(out.textContent); // ще й спливаюче повідомлення, щоб було добре видно
 });
 
-// ======================= СТАРТ =======================
-renderAll();
-showPage('home');
+/* ===== Старт ===== */
+$("#year").textContent = new Date().getFullYear();
+renderCategories();
+renderGrid();
+renderBanner();
+renderAccount();
+updateFavCount();
+updateActiveScreen();
+startAutoplay();

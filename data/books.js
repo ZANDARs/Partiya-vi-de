@@ -1,21 +1,28 @@
-// data/books.js — тимчасова "база даних" книг.
-// Коли підключимо MongoDB, цей файл замінимо на запити до бази.
-//
-// Поля книги:
-//   id         — унікальний номер
-//   title      — назва
-//   author     — автор
-//   price      — ціна в грн
-//   bestseller — true, якщо показувати на Головній (бестселлери тижня)
-//   inStock    — true, якщо є в наявності (показуємо в Каталозі)
+// data/books.js — тимчасова "база даних": книги та категорії.
+// Підключається в index.html ПЕРЕД js/renderer.js.
+// Коли додамо MongoDB, цей файл замінимо на запити до бази.
 
 const BOOKS = [
-  { id: 1, title: 'Кобзар',                      author: 'Тарас Шевченко',        price: 350, bestseller: true,  inStock: true },
-  { id: 2, title: 'Лісова пісня',                author: 'Леся Українка',         price: 220, bestseller: true,  inStock: true },
-  { id: 3, title: 'Тіні забутих предків',        author: 'Михайло Коцюбинський',  price: 180, bestseller: true,  inStock: true },
-  { id: 4, title: 'Захар Беркут',                author: 'Іван Франко',           price: 200, bestseller: false, inStock: true },
-  { id: 5, title: 'Intermezzo',                  author: 'Михайло Коцюбинський',  price: 160, bestseller: false, inStock: true },
-  { id: 6, title: 'Місто',                       author: 'Валер\'ян Підмогильний', price: 240, bestseller: true,  inStock: true },
-  { id: 7, title: 'Енеїда',                      author: 'Іван Котляревський',    price: 190, bestseller: false, inStock: true },
-  { id: 8, title: 'Маруся Чурай',                author: 'Ліна Костенко',         price: 260, bestseller: false, inStock: false }
+  { id: 1,  title: "Кобзар",                   author: "Тарас Шевченко",       category: "Поезія",  year: 1840, price: 320, popularity: 100, colors: ["#ff7a00", "#ffb066"], desc: "Головна книга українського слова: поеми й вірші, що сформували національну свідомість." },
+  { id: 2,  title: "Захар Беркут",             author: "Іван Франко",          category: "Проза",   year: 1883, price: 240, popularity: 88,  colors: ["#c94f00", "#ff8a2b"], desc: "Історична повість про громаду карпатських горян і боротьбу за свободу." },
+  { id: 3,  title: "Лісова пісня",             author: "Леся Українка",        category: "Драма",   year: 1911, price: 210, popularity: 95,  colors: ["#e86a00", "#ffc27a"], desc: "Драма-феєрія про кохання Мавки й Лукаша та красу волинського лісу." },
+  { id: 4,  title: "Енеїда",                   author: "Іван Котляревський",   category: "Поезія",  year: 1798, price: 260, popularity: 70,  colors: ["#ff8f1f", "#ffd09e"], desc: "Перший твір нової української літератури, написаний живою народною мовою." },
+  { id: 5,  title: "Тіні забутих предків",     author: "Михайло Коцюбинський", category: "Проза",   year: 1911, price: 190, popularity: 90,  colors: ["#2a1d12", "#7a4a1d"], desc: "Гуцульська повість про Івана й Марічку, де кохання межує з міфом." },
+  { id: 6,  title: "Інтернат",                 author: "Сергій Жадан",         category: "Сучасна", year: 2017, price: 360, popularity: 97,  colors: ["#ff7a00", "#2a1d12"], desc: "Роман про один день на Донбасі, де вчитель мусить врятувати племінника." },
+  { id: 7,  title: "Маруся Чурай",             author: "Ліна Костенко",        category: "Поезія",  year: 1979, price: 280, popularity: 93,  colors: ["#f06400", "#ffb347"], desc: "Історичний роман у віршах про легендарну полтавську співачку." },
+  { id: 8,  title: "Сонячні кларнети",         author: "Павло Тичина",         category: "Поезія",  year: 1918, price: 230, popularity: 66,  colors: ["#ffa733", "#fff0d6"], ink: "#7a3b00", desc: "Дебютна збірка, сповнена музики, світла й гармонії." },
+  { id: 9,  title: "Музей покинутих секретів", author: "Оксана Забужко",       category: "Сучасна", year: 2009, price: 520, popularity: 85,  colors: ["#a83f00", "#ff8a2b"], desc: "Масштабний роман про долі кількох поколінь і таємниці історії України." },
+  { id: 10, title: "Палімпсести",              author: "Василь Стус",          category: "Поезія",  year: 1986, price: 300, popularity: 82,  colors: ["#2a1d12", "#c94f00"], desc: "Поетична збірка, написана в неволі, — свідчення незламності духу." },
+  { id: 11, title: "Рекреації",                author: "Юрій Андрухович",      category: "Сучасна", year: 1992, price: 250, popularity: 78,  colors: ["#ff7a00", "#ffd9b3"], ink: "#4a2400", desc: "Карнавальний роман про три дні фестивалю в Чортополі." },
+  { id: 12, title: "Собор",                    author: "Олесь Гончар",         category: "Проза",   year: 1968, price: 270, popularity: 72,  colors: ["#8a3500", "#ff9d3d"], desc: "Роман про відповідальність людини за духовну спадщину рідного краю." },
+  { id: 13, title: "Інститутка",               author: "Марко Вовчок",         category: "Проза",   year: 1860, price: 180, popularity: 55,  colors: ["#ff9d3d", "#ffe2c2"], ink: "#6b2f00", desc: "Гостра повість про кріпацтво та долю дівчини з поміщицького дому." },
+  { id: 14, title: "Кайдашева сім'я",          author: "Іван Нечуй-Левицький", category: "Проза",   year: 1879, price: 200, popularity: 84,  colors: ["#d95f00", "#ffb066"], desc: "Соковитий побутовий роман про сварки, хазяйство й селянську мудрість." },
+  { id: 15, title: "Тигролови",                author: "Іван Багряний",        category: "Проза",   year: 1944, price: 290, popularity: 89,  colors: ["#2a1d12", "#ff7a00"], desc: "Пригодницький роман про втечу з радянської в'язниці та боротьбу за волю." },
+  { id: 16, title: "Лебеді материнства",       author: "Василь Симоненко",     category: "Поезія",  year: 1963, price: 220, popularity: 76,  colors: ["#ffb347", "#fff4e6"], ink: "#7a3b00", desc: "Збірка щирої, сміливої лірики шістдесятника, що пішов надто рано." },
+  { id: 17, title: "Фелікс Австрія",           author: "Софія Андрухович",     category: "Сучасна", year: 2014, price: 340, popularity: 80,  colors: ["#b34700", "#ff9a3d"], desc: "Роман про Станиславів на початку XX століття, любов і війну." },
+  { id: 18, title: "Мойсей",                   author: "Іван Франко",          category: "Поезія",  year: 1905, price: 250, popularity: 62,  colors: ["#ff7a00", "#7a3b00"], desc: "Поема про шлях народу до своєї землі та роль провідника." },
+  { id: 19, title: "Камінна душа",             author: "Леся Українка",        category: "Драма",   year: 1912, price: 200, popularity: 50,  colors: ["#e07000", "#ffcf99"], ink: "#4a2400", desc: "Драматична поема про вірність, зраду й вибір між честю та вигодою." },
+  { id: 20, title: "Момент",                   author: "Володимир Винниченко", category: "Проза",   year: 1910, price: 210, popularity: 58,  colors: ["#ff9d3d", "#c94f00"], desc: "Психологічна новела про одну мить, що змінює людські долі." }
 ];
+
+const CATEGORIES = ["Усі", "Поезія", "Проза", "Драма", "Сучасна"];
