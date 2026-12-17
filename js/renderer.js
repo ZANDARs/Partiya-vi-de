@@ -24,6 +24,7 @@ function save(key, value) {
 const $ = (sel) => document.querySelector(sel);
 const money = (n) => `${n} ₴`;
 const isFav = (id) => state.favorites.includes(id);
+const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 const norm = (s) => s.toLowerCase().replace(/[’'`ʼ]/g, "'");
 
 function coverHTML(book, size = "") {
@@ -31,8 +32,8 @@ function coverHTML(book, size = "") {
   const ink = book.ink || "#ffffff";
   return `
     <div class="cover ${size}" style="--c1:${c1};--c2:${c2};--ink:${ink}" aria-hidden="true">
-      <span class="cover__author">${book.author}</span>
-      <span><span class="cover__line"></span><span class="cover__title">${book.title}</span></span>
+      <span class="cover__author">${esc(book.author)}</span>
+      <span><span class="cover__line"></span><span class="cover__title">${esc(book.title)}</span></span>
     </div>`;
 }
 
@@ -110,14 +111,14 @@ function renderGrid() {
   $("#grid").innerHTML = books.map((b) => `
     <article class="card">
       <button class="heart" type="button" data-fav="${b.id}" aria-pressed="${isFav(b.id)}"
-        aria-label="${isFav(b.id) ? "Прибрати з обраного" : "Додати в обране"}: ${b.title}">${heartSVG}</button>
-      <button class="card__open" type="button" data-open="${b.id}" aria-label="Детальніше про книгу «${b.title}»">
+        aria-label="${isFav(b.id) ? "Прибрати з обраного" : "Додати в обране"}: ${esc(b.title)}">${heartSVG}</button>
+      <button class="card__open" type="button" data-open="${b.id}" aria-label="Детальніше про книгу «${esc(b.title)}»">
         ${coverHTML(b)}
-        <h3 class="card__title">${b.title}</h3>
-        <p class="card__author">${b.author}</p>
+        <h3 class="card__title">${esc(b.title)}</h3>
+        <p class="card__author">${esc(b.author)}</p>
       </button>
       <div class="card__meta">
-        <span class="card__tag">${b.category}</span>
+        <span class="card__tag">${esc(b.category)}</span>
         <span class="card__price">${money(b.price)}</span>
       </div>
     </article>`).join("");
@@ -129,7 +130,8 @@ function renderGrid() {
 }
 
 /* ===== Банер (екран 1) ===== */
-const popular = [...BOOKS].sort((a, b) => b.popularity - a.popularity).slice(0, 5);
+const topBooks = () => [...BOOKS].sort((a, b) => b.popularity - a.popularity).slice(0, 5);
+let popular = topBooks();
 let autoplay;
 
 function renderBanner() {
@@ -137,9 +139,9 @@ function renderBanner() {
     <div class="slide" role="group" aria-roledescription="слайд" aria-label="${i + 1} з ${popular.length}">
       <div class="slide__cover">${coverHTML(b)}</div>
       <div class="slide__info">
-        <p class="slide__author">№${i + 1} · ${b.author}, ${b.year}</p>
-        <h2 class="slide__title">${b.title}</h2>
-        <p class="slide__desc">${b.desc}</p>
+        <p class="slide__author">№${i + 1} · ${esc(b.author)}, ${b.year}</p>
+        <h2 class="slide__title">${esc(b.title)}</h2>
+        <p class="slide__desc">${esc(b.desc)}</p>
         <div class="slide__row">
           <span class="slide__price">${money(b.price)}</span>
           <button class="btn" type="button" data-open="${b.id}">Детальніше</button>
@@ -154,6 +156,7 @@ function renderBanner() {
 }
 
 function moveSlide(i) {
+  if (!popular.length) return;
   state.slide = (i + popular.length) % popular.length;
   $("#bannerTrack").style.transform = `translateX(-${state.slide * 100}%)`;
   document.querySelectorAll(".dot").forEach((d, idx) => d.setAttribute("aria-current", idx === state.slide));
@@ -197,7 +200,7 @@ function renderFavList() {
   $("#favList").innerHTML = items.map((b) => `
     <li class="fav-item">
       ${coverHTML(b, "cover--sm")}
-      <div class="fav-item__info"><strong>${b.title}</strong><span>${b.author} · ${money(b.price)}</span></div>
+      <div class="fav-item__info"><strong>${esc(b.title)}</strong><span>${esc(b.author)} · ${money(b.price)}</span></div>
       <button class="rm" type="button" data-fav="${b.id}">Прибрати</button>
     </li>`).join("");
 }
@@ -210,13 +213,15 @@ function openBook(id) {
     <div class="detail">
       ${coverHTML(b, "cover--lg")}
       <div class="detail__info">
-        <h2 id="bookModalTitle">${b.title}</h2>
-        <p class="detail__author">${b.author} · ${b.year} · ${b.category}</p>
-        <p>${b.desc}</p>
+        <h2 id="bookModalTitle">${esc(b.title)}</h2>
+        <p class="detail__author">${esc(b.author)} · ${b.year} · ${esc(b.category)}</p>
+        <p>${esc(b.desc)}</p>
         <p class="detail__price">${money(b.price)}</p>
         <div class="detail__buttons">
           <button class="btn" type="button" data-fav="${b.id}">${isFav(b.id) ? "Прибрати з обраного" : "Додати в обране"}</button>
           <button class="btn btn--ghost" type="button" data-close-go="screen-about">Забрати в магазині</button>
+          <button class="btn btn--ghost" type="button" data-edit="${b.id}">Редагувати</button>
+          <button class="btn btn--ghost" type="button" data-delete="${b.id}">Видалити</button>
         </div>
       </div>
     </div>`;
@@ -321,6 +326,85 @@ $("#logoutBtn").addEventListener("click", () => {
   toast("Ви вийшли з акаунта");
 });
 
+/* ===== Форма додавання / редагування книги ===== */
+// Enter у полі форми зберігає (це звичайний submit), Esc закриває вікно (<dialog>).
+// Зміни поки живуть лише в пам'яті: після перезапуску повертається масив з data/books.js.
+// Коли додамо MongoDB, збереження перенесемо в базу.
+const COVER_PALETTE = [["#ff7a00", "#ffb066"], ["#c94f00", "#ff8a2b"], ["#2a1d12", "#7a4a1d"], ["#e86a00", "#ffc27a"]];
+
+$("#bfCategory").innerHTML = CATEGORIES.filter((c) => c !== "Усі")
+  .map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+
+// Перемалювати все, що залежить від списку книг
+function refreshBooks() {
+  popular = topBooks();
+  renderCategories();
+  renderGrid();
+  renderBanner();
+  updateFavCount();
+  if ($("#favModal").open) renderFavList();
+}
+
+function openBookForm(id) {
+  const b = id ? BOOKS.find((x) => x.id === id) : null;
+  if ($("#bookModal").open) $("#bookModal").close();
+  $("#bookFormTitle").textContent = b ? "Редагувати книгу" : "Нова книга";
+  $("#bfId").value = b ? b.id : "";
+  $("#bfTitle").value = b ? b.title : "";
+  $("#bfAuthor").value = b ? b.author : "";
+  $("#bfCategory").value = b ? b.category : CATEGORIES[1];
+  $("#bfYear").value = b ? b.year : "";
+  $("#bfPrice").value = b ? b.price : "";
+  $("#bfDesc").value = b ? b.desc : "";
+  showError("#bookFormError");
+  $("#bookFormModal").showModal();
+  $("#bfTitle").focus();
+}
+
+function deleteBook(id) {
+  const b = BOOKS.find((x) => x.id === id);
+  if (!b || !confirm(`Видалити книгу «${b.title}»?`)) return;
+  BOOKS.splice(BOOKS.indexOf(b), 1);
+  state.favorites = state.favorites.filter((x) => x !== id);
+  save("pvd:favorites", state.favorites);
+  $("#bookModal").close();
+  refreshBooks();
+  toast(`«${b.title}» видалено`);
+}
+
+$("#bookForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const id = Number($("#bfId").value) || null;
+  const title = $("#bfTitle").value.trim();
+  const author = $("#bfAuthor").value.trim();
+  const category = $("#bfCategory").value;
+  const year = Number($("#bfYear").value);
+  const price = Number($("#bfPrice").value);
+  const desc = $("#bfDesc").value.trim();
+
+  if (!title) return showError("#bookFormError", "Введіть назву книги.");
+  if (author.length < 2) return showError("#bookFormError", "Введіть автора (щонайменше 2 символи).");
+  if (!Number.isInteger(year) || year < 1000 || year > new Date().getFullYear()) {
+    return showError("#bookFormError", "Рік має бути цілим числом від 1000 до поточного.");
+  }
+  if (!Number.isFinite(price) || price < 0) return showError("#bookFormError", "Ціна має бути числом, не меншим за 0.");
+
+  if (id) {
+    // редагування існуючої книги
+    Object.assign(BOOKS.find((x) => x.id === id), { title, author, category, year, price, desc });
+    toast(`«${title}» оновлено`);
+  } else {
+    // нова книга
+    const newId = BOOKS.reduce((max, x) => Math.max(max, x.id), 0) + 1;
+    BOOKS.push({ id: newId, title, author, category, year, price, desc, popularity: 50, colors: COVER_PALETTE[newId % COVER_PALETTE.length] });
+    toast(`«${title}» додано в каталог`);
+  }
+  $("#bookFormModal").close();
+  refreshBooks();
+});
+
+$("#addBookBtn").addEventListener("click", () => openBookForm(null));
+
 /* ===== Події ===== */
 document.addEventListener("click", (e) => {
   const t = e.target;
@@ -330,6 +414,12 @@ document.addEventListener("click", (e) => {
 
   const open = t.closest("[data-open]");
   if (open) { openBook(Number(open.dataset.open)); return; }
+
+  const edit = t.closest("[data-edit]");
+  if (edit) { openBookForm(Number(edit.dataset.edit)); return; }
+
+  const del = t.closest("[data-delete]");
+  if (del) { deleteBook(Number(del.dataset.delete)); return; }
 
   const cat = t.closest("[data-cat]");
   if (cat) { state.category = cat.dataset.cat; renderCategories(); renderGrid(); return; }

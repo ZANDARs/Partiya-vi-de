@@ -86,7 +86,10 @@
         <div class="catalog">
           <div class="catalog__head">
             <h2 id="catalogTitle">Каталог</h2>
+            <div class="catalog__tools">
             <span class="catalog__count" id="resultCount"></span>
+            <button class="btn" type="button" id="addBookBtn">+ Додати книгу</button>
+          </div>
           </div>
           <div class="grid" id="grid"></div>
           <p class="empty" id="empty" hidden>Нічого не знайдено. Спробуйте змінити запит або категорію.</p>
@@ -202,6 +205,40 @@
         <p class="profile__mail" id="profileMail"></p>
         <button class="btn btn--ghost" type="button" id="logoutBtn">Вийти</button>
       </div>
+    </div>
+  </dialog>
+
+  <!-- Додавання / редагування книги (Enter — зберегти, Esc — закрити) -->
+  <dialog class="modal" id="bookFormModal" aria-labelledby="bookFormTitle">
+    <button class="modal__close" type="button" data-close aria-label="Закрити">×</button>
+    <div class="modal__body">
+      <h2 id="bookFormTitle">Нова книга</h2>
+      <form id="bookForm" class="form" novalidate>
+        <input type="hidden" id="bfId">
+        <label for="bfTitle">Назва
+          <input type="text" id="bfTitle" required maxlength="100" placeholder="Наприклад, Кобзар">
+        </label>
+        <label for="bfAuthor">Автор
+          <input type="text" id="bfAuthor" required maxlength="100" placeholder="Ім'я та прізвище">
+        </label>
+        <label for="bfCategory">Категорія
+          <select id="bfCategory"></select>
+        </label>
+        <label for="bfYear">Рік видання
+          <input type="number" id="bfYear" required placeholder="Наприклад, 1840">
+        </label>
+        <label for="bfPrice">Ціна, грн
+          <input type="number" id="bfPrice" required min="0" placeholder="Наприклад, 320">
+        </label>
+        <label for="bfDesc">Опис
+          <textarea id="bfDesc" rows="3" maxlength="400" placeholder="Кілька слів про книгу"></textarea>
+        </label>
+        <p class="form__error" id="bookFormError" role="alert" hidden></p>
+        <div class="detail__buttons">
+          <button class="btn" type="submit">Зберегти</button>
+          <button class="btn btn--ghost" type="button" data-close>Скасувати</button>
+        </div>
+      </form>
     </div>
   </dialog>
 
