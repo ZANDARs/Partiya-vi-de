@@ -2,205 +2,99 @@
 <html lang="uk">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Партія Ви-Де — книгарня української творчості</title>
-  <meta name="description" content="Книгарня української творчості «Партія Ви-Де» у Тернополі: від Котляревського до Жадана.">
-  <meta name="theme-color" content="#ff7a00">
-  <link rel="stylesheet" href="style.css">
+  <!-- Захист: дозволяємо завантажувати лише наші власні файли -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>Книгарня «Партія Ви-Де»</title>
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 
-  <!-- ШАПКА -->
-  <header class="header" id="header">
-    <div class="container header__inner">
-      <a href="#screen-home" class="logo" aria-label="Партія Ви-Де — на головну">
-        <span class="logo__mark" aria-hidden="true">
-          <svg class="icon" viewBox="0 0 24 24"><path d="M12 6.5C9 5 5.5 4.8 2.5 5.8v12.7c3-1 6.5-.8 9.5.7 3-1.5 6.5-1.7 9.5-.7V5.8c-3-1-6.5-.8-9.5.7z"/><path d="M12 6.5v12.7"/></svg>
-        </span>
-        <span class="logo__text">Партія Ви-Де</span>
-      </a>
+  <!-- ===== ШАПКА: логотип з назвою, пошук, обране, акаунт ===== -->
+  <header class="header">
+    <div class="logo">
+      <span class="logo-icon">📚</span>
+      <span class="logo-text">Партія Ви-Де</span>
+    </div>
 
-      <form class="search" id="searchForm" role="search" autocomplete="off">
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input type="search" id="searchInput" placeholder="Пошук за назвою чи автором" aria-label="Пошук книг">
-      </form>
+    <!-- Рядок пошуку (за назвою або автором) -->
+    <form class="search" id="search-form">
+      <input type="text" id="search-input" placeholder="Пошук за назвою або автором...">
+      <button type="submit">Знайти</button>
+    </form>
 
-      <nav class="actions" aria-label="Особисті розділи">
-        <button class="action" id="favBtn" type="button" aria-label="Обране">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg>
-          <span class="action__label">Обране</span>
-          <span class="badge" id="favCount" hidden>0</span>
-        </button>
-        <button class="action" id="accBtn" type="button" aria-label="Акаунт">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5.5 8-5.5s6.5 1.5 8 5.5"/></svg>
-          <span class="action__label" id="accLabel">Акаунт</span>
-        </button>
-      </nav>
+    <div class="header-buttons">
+      <button class="header-btn" id="btn-favorites">❤ Обране</button>
+      <button class="header-btn" id="btn-account">👤 Акаунт</button>
     </div>
   </header>
 
-  <!-- НАВІГАЦІЯ ПО ЕКРАНАХ -->
-  <nav class="dots" id="screenDots" aria-label="Екрани сайту">
-    <button type="button" class="sdot" data-target="screen-home" aria-label="Екран 1: Головна"></button>
-    <button type="button" class="sdot" data-target="screen-catalog" aria-label="Екран 2: Каталог"></button>
-    <button type="button" class="sdot" data-target="screen-about" aria-label="Екран 3: Про магазин"></button>
-  </nav>
+  <div class="layout">
 
-  <main>
+    <!-- ===== БОКОВЕ МЕНЮ: кнопки переходу між екранами ===== -->
+    <nav class="sidebar">
+      <button class="nav-btn active" data-page="home">Головна</button>
+      <button class="nav-btn" data-page="catalog">Каталог</button>
+      <button class="nav-btn" data-page="about">Про нас</button>
 
-    <!-- ЕКРАН 1: ГОЛОВНА / ПОПУЛЯРНЕ -->
-    <section class="screen screen--hero" id="screen-home" aria-label="Популярні книги" aria-roledescription="карусель">
-      <div class="hero__label">Популярне цього тижня</div>
-      <div class="hero__track" id="bannerTrack"></div>
-      <button class="hero__arrow hero__arrow--prev" id="prevSlide" type="button" aria-label="Попередня книга">‹</button>
-      <button class="hero__arrow hero__arrow--next" id="nextSlide" type="button" aria-label="Наступна книга">›</button>
-      <div class="hero__dots" id="bannerDots"></div>
-      <button class="hero__down" type="button" data-target="screen-catalog" aria-label="До каталогу">
-        <span>Каталог</span>
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-      </button>
-    </section>
+      <!-- Тимчасова перевірка зв'язку сторінки з main.js (видалимо після підключення MongoDB) -->
+      <button class="nav-btn ping-btn" id="ping-btn">Перевірити зв'язок</button>
+      <p class="hint" id="ping-result"></p>
+    </nav>
 
-    <!-- ЕКРАН 2: КАТАЛОГ -->
-    <section class="screen screen--catalog" id="screen-catalog" aria-labelledby="catalogTitle">
-      <div class="container shop">
-        <aside class="sidebar" aria-label="Категорії та сортування">
-          <h2 class="sidebar__title">Категорії</h2>
-          <ul class="categories" id="categories"></ul>
+    <!-- ===== ОСНОВНА ЧАСТИНА: три екрани ===== -->
+    <main class="content">
 
-          <h2 class="sidebar__title">Сортування</h2>
-          <label class="visually-hidden" for="sortSelect">Сортувати за</label>
-          <select id="sortSelect" class="select">
-            <option value="popular">За популярністю</option>
-            <option value="priceAsc">Ціна: від низької</option>
-            <option value="priceDesc">Ціна: від високої</option>
-            <option value="author">Автор: А — Я</option>
-            <option value="title">Назва: А — Я</option>
-            <option value="yearAsc">Рік: від найстарших</option>
-            <option value="yearDesc">Рік: від найновіших</option>
-          </select>
-        </aside>
+      <!-- Екран 1: Головна -->
+      <section class="page" id="page-home">
+        <h1>Бестселери тижня</h1>
+        <div class="books-grid" id="bestsellers-list"></div>
+      </section>
 
-        <div class="catalog">
-          <div class="catalog__head">
-            <h2 id="catalogTitle">Каталог</h2>
-            <span class="catalog__count" id="resultCount"></span>
-          </div>
-          <div class="grid" id="grid"></div>
-          <p class="empty" id="empty" hidden>Нічого не знайдено. Спробуйте змінити запит або категорію.</p>
-        </div>
-      </div>
-    </section>
+      <!-- Екран 2: Каталог -->
+      <section class="page hidden" id="page-catalog">
+        <h1>Каталог — книги в наявності</h1>
+        <p class="hint" id="catalog-hint"></p>
+        <div class="books-grid" id="catalog-list"></div>
+      </section>
 
-    <!-- ЕКРАН 3: ПРО МАГАЗИН -->
-    <section class="screen screen--about" id="screen-about" aria-labelledby="aboutTitle">
-      <div class="container about__inner">
-        <div class="about__text">
-          <h2 id="aboutTitle">Про магазин</h2>
-          <p>Книгарня «Партія Ви-Де?» — це місце де сходяться всі літературні епохи українського письменства. Тут, на полицях, ви можете знайти своїх улюблених авторів: від Тичини до Жадана, від Котляревського до Франка. Якщо ви захоплюєтеся нашою літературою, то вам слід завітати щоб випити кави та обрати нову збірку у власну колекцію!</p>
-        </div>
+      <!-- Екран 3: Про нас -->
+      <section class="page hidden" id="page-about">
+        <h1>Про нас</h1>
+        <p>«Партія Ви-Де» — книгарня української творчості.</p>
+        <p><b>Важливо:</b> ми не відправляємо книги поштою. Забронюйте книгу на сайті
+           і прийдіть до нас, щоб забрати її.</p>
+        <p>Створіть акаунт, щоб отримувати персональні знижки.</p>
+        <!-- TODO: впиши сюди справжню адресу, телефон і години роботи -->
+        <p><b>Адреса:</b> (буде додано)</p>
+        <p><b>Телефон:</b> (буде додано)</p>
+        <p><b>Графік роботи:</b> (буде додано)</p>
+      </section>
 
-        <ul class="contacts">
-          <li>
-            <span class="contacts__icon" aria-hidden="true">
-              <svg class="icon" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.2A7 7 0 0 1 19 9.8C19 14.8 12 21 12 21z"/><circle cx="12" cy="10" r="2.5"/></svg>
-            </span>
-            <div><strong>Адреса</strong><br>Уманська 20, Тернопіль</div>
-          </li>
-          <li>
-            <span class="contacts__icon" aria-hidden="true">
-              <svg class="icon" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>
-            </span>
-            <div><strong>Телефон</strong><br><a href="tel:09812345678">09812345678</a></div>
-          </li>
-          <li>
-            <span class="contacts__icon" aria-hidden="true">
-              <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-            </span>
-            <div>
-              <strong>Години роботи</strong>
-              <table class="hours">
-                <tr><td>Пн — Пт</td><td>09:00 — 20:00</td></tr>
-                <tr><td>Субота</td><td>10:00 — 19:00</td></tr>
-                <tr><td>Неділя</td><td>11:00 — 17:00</td></tr>
-              </table>
-            </div>
-          </li>
-        </ul>
-      </div>
+    </main>
+  </div>
 
-      <footer class="footer">
-        <div class="container">© <span id="year">2026</span> Книгарня «Партія Ви-Де». Читаємо українське.</div>
-      </footer>
-    </section>
-  </main>
-
-  <!-- Деталі книги -->
-  <dialog class="modal" id="bookModal" aria-labelledby="bookModalTitle">
-    <button class="modal__close" type="button" data-close aria-label="Закрити">×</button>
-    <div class="modal__body" id="bookModalBody"></div>
-  </dialog>
+  <!-- ===== ВІКНА ПОВЕРХ СТОРІНКИ (оверлеї) ===== -->
 
   <!-- Обране -->
-  <dialog class="modal" id="favModal" aria-labelledby="favModalTitle">
-    <button class="modal__close" type="button" data-close aria-label="Закрити">×</button>
-    <div class="modal__body">
-      <h2 id="favModalTitle">Обране</h2>
-      <ul class="fav-list" id="favList"></ul>
-      <p class="empty" id="favEmpty">У вас ще немає обраних книг. Натисніть на серце біля книги, щоб додати її сюди.</p>
+  <div class="overlay hidden" id="overlay-favorites">
+    <div class="modal">
+      <button class="close-btn" data-close="overlay-favorites">✕</button>
+      <h2>Обране</h2>
+      <div id="favorites-list"></div>
     </div>
-  </dialog>
+  </div>
 
   <!-- Акаунт -->
-  <dialog class="modal" id="accModal" aria-labelledby="accModalTitle">
-    <button class="modal__close" type="button" data-close aria-label="Закрити">×</button>
-    <div class="modal__body">
-      <h2 id="accModalTitle">Акаунт</h2>
-
-      <div id="authBlock">
-        <div class="tabs" id="authTabs" role="tablist" aria-label="Вхід або реєстрація">
-          <button type="button" class="tab" role="tab" data-tab="login" aria-selected="true">Вхід</button>
-          <button type="button" class="tab" role="tab" data-tab="register" aria-selected="false">Реєстрація</button>
-        </div>
-
-        <form id="loginForm" class="form" novalidate>
-          <label for="loginId">Пошта або номер телефону
-            <input type="text" id="loginId" required autocomplete="username" placeholder="Пошта або телефон">
-          </label>
-          <label for="loginPass">Пароль
-            <input type="password" id="loginPass" required autocomplete="current-password" placeholder="Ваш пароль">
-          </label>
-          <p class="form__error" id="loginError" role="alert" hidden></p>
-          <button class="btn" type="submit">Увійти</button>
-          <p class="form__hint">Ще немає акаунта? <button type="button" class="link" data-tab="register">Зареєструватися</button></p>
-        </form>
-
-        <form id="registerForm" class="form" novalidate hidden>
-          <label for="regName">Ім'я
-            <input type="text" id="regName" required minlength="2" autocomplete="name" placeholder="Як до вас звертатися?">
-          </label>
-          <label for="regContact">Пошта або номер телефону
-            <input type="text" id="regContact" required autocomplete="username" placeholder="Пошта або телефон">
-          </label>
-          <label for="regPass">Пароль
-            <input type="password" id="regPass" required minlength="6" autocomplete="new-password" placeholder="Від 6 символів">
-          </label>
-          <p class="form__error" id="registerError" role="alert" hidden></p>
-          <button class="btn" type="submit">Зареєструватися</button>
-          <p class="form__hint">Вже маєте акаунт? <button type="button" class="link" data-tab="login">Увійти</button></p>
-        </form>
-      </div>
-
-      <div id="profile" hidden>
-        <p class="profile__hello" id="profileHello"></p>
-        <p class="profile__mail" id="profileMail"></p>
-        <button class="btn btn--ghost" type="button" id="logoutBtn">Вийти</button>
-      </div>
+  <div class="overlay hidden" id="overlay-account">
+    <div class="modal">
+      <button class="close-btn" data-close="overlay-account">✕</button>
+      <h2>Акаунт</h2>
+      <div id="account-content"></div>
     </div>
-  </dialog>
+  </div>
 
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
-
-  <script src="script.js"></script>
+  <!-- Скрипти: спочатку дані, потім логіка -->
+  <script src="data/books.js"></script>
+  <script src="js/app.js"></script>
 </body>
 </html>

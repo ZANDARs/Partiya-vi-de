@@ -1,0 +1,10 @@
+{
+  "name": "partiya-vi-de",
+  "version": "1.0.0",
+  "description": "Десктопна програма книгарні «Партія Ви-Де»",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "license": "ISC"
+}
