@@ -25,7 +25,7 @@ const $ = (sel) => document.querySelector(sel);
 const money = (n) => `${n} ₴`;
 const isFav = (id) => state.favorites.includes(id);
 const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
-const norm = (s) => s.toLowerCase().replace(/[’'`ʼ]/g, "'");
+//const norm = (s) => s.toLowerCase().replace(/[’'`ʼ]/g, "'");
 
 function coverHTML(book, size = "") {
   const [c1, c2] = book.colors;
@@ -79,11 +79,9 @@ window.addEventListener("resize", updateActiveScreen);
 
 /* ===== Фільтрація та сортування ===== */
 function getVisibleBooks() {
-  const q = norm(state.query.trim());
-  const list = BOOKS.filter((b) =>
-    (state.category === "Усі" || b.category === state.category) &&
-    (!q || norm(b.title).includes(q) || norm(b.author).includes(q))
-  );
+  // пошук за назвою й автором робить searchBooks з js/app.js, категорію фільтруємо тут
+  const list = searchBooks(BOOKS, state.query)
+    .filter((b) => state.category === "Усі" || b.category === state.category);
   const by = {
     popular:   (a, b) => b.popularity - a.popularity,
     priceAsc:  (a, b) => a.price - b.price,
@@ -335,6 +333,12 @@ const COVER_PALETTE = [["#ff7a00", "#ffb066"], ["#c94f00", "#ff8a2b"], ["#2a1d12
 $("#bfCategory").innerHTML = CATEGORIES.filter((c) => c !== "Усі")
   .map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
 
+// BOOKS — const, тому не можемо присвоїти йому новий масив:
+// замінюємо вміст масиву на новий результат з app.js (addBook / removeBook)
+function setBooks(next) {
+  BOOKS.splice(0, BOOKS.length, ...next);
+}
+
 // Перемалювати все, що залежить від списку книг
 function refreshBooks() {
   popular = topBooks();
@@ -364,7 +368,7 @@ function openBookForm(id) {
 function deleteBook(id) {
   const b = BOOKS.find((x) => x.id === id);
   if (!b || !confirm(`Видалити книгу «${b.title}»?`)) return;
-  BOOKS.splice(BOOKS.indexOf(b), 1);
+  setBooks(removeBook(BOOKS, id)); // видалення за id (app.js)
   state.favorites = state.favorites.filter((x) => x !== id);
   save("pvd:favorites", state.favorites);
   $("#bookModal").close();
@@ -382,12 +386,13 @@ $("#bookForm").addEventListener("submit", (e) => {
   const price = Number($("#bfPrice").value);
   const desc = $("#bfDesc").value.trim();
 
-  if (!title) return showError("#bookFormError", "Введіть назву книги.");
+  // перевірка назви (не порожня, до 50 символів) і ціни (число > 0) — validateBook з app.js
+  const check = validateBook({ title, price });
+  if (!check.ok) return showError("#bookFormError", check.error);
   if (author.length < 2) return showError("#bookFormError", "Введіть автора (щонайменше 2 символи).");
   if (!Number.isInteger(year) || year < 1000 || year > new Date().getFullYear()) {
     return showError("#bookFormError", "Рік має бути цілим числом від 1000 до поточного.");
   }
-  if (!Number.isFinite(price) || price < 0) return showError("#bookFormError", "Ціна має бути числом, не меншим за 0.");
 
   if (id) {
     // редагування існуючої книги
@@ -395,8 +400,8 @@ $("#bookForm").addEventListener("submit", (e) => {
     toast(`«${title}» оновлено`);
   } else {
     // нова книга
-    const newId = BOOKS.reduce((max, x) => Math.max(max, x.id), 0) + 1;
-    BOOKS.push({ id: newId, title, author, category, year, price, desc, popularity: 50, colors: COVER_PALETTE[newId % COVER_PALETTE.length] });
+    const colors = COVER_PALETTE[BOOKS.length % COVER_PALETTE.length];
+    setBooks(addBook(BOOKS, { title, author, category, year, price, desc, popularity: 50, colors })); // id дає addBook
     toast(`«${title}» додано в каталог`);
   }
   $("#bookFormModal").close();
