@@ -41,6 +41,11 @@ handle('books:update', (id, data) => db.updateBook(id, data));
 handle('books:delete', (id) => db.deleteBook(id));
 handle('history:list', () => db.listHistory());
 handle('history:create', (action) => db.addHistory(action));
+// Бронювання: з вікна приходить лише масив id; решту перевіряє і рахує db.js
+handle('reservations:create', (bookIds) => {
+  if (!Array.isArray(bookIds)) throw new Error('Некоректний список книг');
+  return db.createReservation(bookIds);
+});
 
 app.whenReady().then(async () => {
   try {

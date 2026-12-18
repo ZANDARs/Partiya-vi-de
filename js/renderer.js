@@ -16,6 +16,11 @@ const state = {
   // в обраному лишаємо лише рядкові id; старі числові id (з масиву-заглушки) ігноруємо
   favorites: load("pvd:favorites", []).filter((x) => typeof x === "string"),
   user: load("pvd:user", null),
+    // список бронювання до підтвердження: лише рядкові id по 24 символи, не більше 20
+  cart: load("pvd:cart", [])
+    .filter((x) => typeof x === "string" && /^[0-9a-fA-F]{24}$/.test(x))
+    .slice(0, MAX_RESERVATION),
+  reserving: false, // true, поки йде підтвердження (захист від подвійного кліку)
   slide: 0,
   loading: true,   // true, поки йде завантаження списку з бази
   loadError: "",   // текст помилки завантаження (якщо була)
@@ -33,6 +38,7 @@ function save(key, value) {
 const $ = (sel) => document.querySelector(sel);
 const money = (n) => `${n} ₴`;
 const isFav = (id) => state.favorites.includes(id);
+const reserved = (id) => state.cart.includes(id);
 const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 
 function coverHTML(book, size = "") {
@@ -142,6 +148,7 @@ function renderGrid() {
         <span class="card__tag">${esc(b.category)}</span>
         <span class="card__price">${money(b.price)}</span>
       </div>
+      <button class="btn btn--ghost card__reserve" type="button" data-reserve="${b.id}" aria-pressed="${reserved(b.id)}">${reserved(b.id) ? "У бронюванні ✓" : "Забронювати"}</button>
     </article>`).join("");
 
   $("#empty").hidden = visible.length > 0;
@@ -226,6 +233,95 @@ function renderFavList() {
     </li>`).join("");
 }
 
+/* ===== Бронювання ===== */
+
+// Зберігає список у localStorage і оновлює лічильник у шапці.
+function saveCart() {
+  save("pvd:cart", state.cart);
+  updateCartCount();
+}
+
+// Показує кількість книг у бронюванні на кнопці «Бронювання».
+function updateCartCount() {
+  const badge = $("#cartCount");
+  badge.textContent = state.cart.length;
+  badge.hidden = state.cart.length === 0;
+}
+
+// Прибирає зі списку id книг, яких уже немає в каталозі (наприклад, видалені).
+function pruneCart() {
+  const next = state.cart.filter((id) => books.some((b) => b.id === id));
+  if (next.length !== state.cart.length) {
+    state.cart = next;
+    saveCart();
+  }
+}
+
+// Додає книгу в бронювання або прибирає її (кнопка «Забронювати» на картці й у вікні книги).
+function toggleReserve(id) {
+  const book = books.find((b) => b.id === id);
+  if (!book) return;
+  if (reserved(id)) {
+    state.cart = removeFromReservation(state.cart, id);
+    toast(`«${book.title}» прибрано з бронювання`);
+  } else {
+    const next = addToReservation(state.cart, id);
+    if (next.length === state.cart.length) {
+      return toast(`Максимум ${MAX_RESERVATION} книг в одному бронюванні`);
+    }
+    state.cart = next;
+    toast(`«${book.title}» додано в бронювання`);
+  }
+  saveCart();
+  renderGrid();
+  if ($("#bookModal").open) openBook(id);
+  if ($("#resModal").open) renderReserveList();
+}
+
+// Малює вікно бронювання: перелік книг і підсумок (назви, кількість, сума).
+function renderReserveList() {
+  const sum = reservationSummary(books, state.cart);
+  $("#resEmpty").hidden = sum.count > 0;
+  $("#resSummary").hidden = sum.count === 0;
+  $("#resList").innerHTML = sum.items.map((b) => `
+    <li class="fav-item">
+      ${coverHTML(b, "cover--sm")}
+      <div class="fav-item__info"><strong>${esc(b.title)}</strong><span>${esc(b.author)} · ${money(b.price)}</span></div>
+      <button class="rm" type="button" data-reserve="${b.id}">Прибрати</button>
+    </li>`).join("");
+  $("#resTitles").textContent = sum.titles.join(", ");
+  $("#resSumCount").textContent = sum.count;
+  $("#resTotal").textContent = money(sum.total);
+  $("#resConfirm").disabled = sum.count === 0 || state.reserving;
+}
+
+// Підтвердження: відправляємо в main.js ЛИШЕ id; назви й суму там рахує db.js.
+async function confirmReservation() {
+  if (state.reserving || state.cart.length === 0) return;
+  state.reserving = true;
+  showError("#resError");
+  renderReserveList();
+  try {
+    const res = await window.api.reservationsCreate([...state.cart]);
+    if (!res.ok) {
+      showError("#resError", res.error);      // помилка червоним у вікні бронювання
+      await loadBooks({ silent: true });      // оновлюємо каталог, зайві id зникнуть зі списку
+      return;
+    }
+    state.cart = [];
+    saveCart();
+    renderGrid();
+    $("#resModal").close();
+    toast(`Бронювання підтверджено: ${res.data.count} шт. на суму ${money(res.data.total)}`);
+  } catch (err) {
+    showError("#resError", "Не вдалося зв'язатися з main.js.");
+    console.error(err);
+  } finally {
+    state.reserving = false;
+    renderReserveList();
+  }
+}
+
 /* ===== Вікно книги ===== */
 function openBook(id) {
   const b = books.find((x) => x.id === id);
@@ -240,6 +336,7 @@ function openBook(id) {
         <p class="detail__price">${money(b.price)}</p>
         <div class="detail__buttons">
           <button class="btn" type="button" data-fav="${b.id}">${isFav(b.id) ? "Прибрати з обраного" : "Додати в обране"}</button>
+          <button class="btn" type="button" data-reserve="${b.id}">${reserved(b.id) ? "Прибрати з бронювання" : "Забронювати"}</button>
           <button class="btn btn--ghost" type="button" data-close-go="screen-about">Забрати в магазині</button>
           <button class="btn btn--ghost" type="button" data-edit="${b.id}">Редагувати</button>
           <button class="btn btn--ghost" type="button" data-delete="${b.id}">Видалити</button>
@@ -358,6 +455,8 @@ function refreshBooks() {
   renderGrid();
   renderBanner();
   updateFavCount();
+  updateCartCount();
+  if ($("#resModal").open) renderReserveList();
   if ($("#favModal").open) renderFavList();
 }
 
@@ -372,6 +471,7 @@ async function loadBooks({ silent = false } = {}) {
     const res = await window.api.booksList();
     if (res.ok) {
       books = res.data;
+      pruneCart(); // прибираємо з бронювання книги, яких уже немає в базі
     } else {
       state.loadError = res.error;
     }
@@ -485,6 +585,9 @@ document.addEventListener("click", (e) => {
   const fav = t.closest("[data-fav]");
   if (fav) { toggleFav(fav.dataset.fav); return; }
 
+  const rsv = t.closest("[data-reserve]");
+  if (rsv) { toggleReserve(rsv.dataset.reserve); return; }
+
   const open = t.closest("[data-open]");
   if (open) { openBook(open.dataset.open); return; }
 
@@ -526,6 +629,8 @@ $("#searchInput").addEventListener("input", (e) => {
 $("#searchForm").addEventListener("submit", (e) => { e.preventDefault(); goTo("screen-catalog"); });
 
 $("#favBtn").addEventListener("click", () => { renderFavList(); $("#favModal").showModal(); });
+$("#resBtn").addEventListener("click", () => { showError("#resError"); renderReserveList(); $("#resModal").showModal(); });
+$("#resConfirm").addEventListener("click", confirmReservation);
 $("#accBtn").addEventListener("click", () => { renderAccount(); $("#accModal").showModal(); });
 
 $("#prevSlide").addEventListener("click", () => { moveSlide(state.slide - 1); startAutoplay(); });
@@ -575,6 +680,7 @@ renderGrid();
 renderBanner();
 renderAccount();
 updateFavCount();
+updateCartCount();
 updateActiveScreen();
 startAutoplay();
 loadBooks(); // завантажуємо книги з бази

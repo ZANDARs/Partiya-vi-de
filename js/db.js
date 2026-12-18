@@ -10,6 +10,8 @@ const URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017';
 const DB_NAME = 'partiya_vi_de'; // назва бази (латиницею, без пробілів)
 const BOOKS = 'books';           // колекція 1: книги
 const HISTORY = 'history';       // колекція 2: історія дій
+const RESERVATIONS = 'reservations'; // колекція 3: бронювання
+const MAX_RESERVATION = 20;          // максимум книг в одному бронюванні
 
 // Дозволені категорії (як у data/books.js)
 const CATEGORIES = ['Поезія', 'Проза', 'Драма', 'Сучасна'];
@@ -170,6 +172,33 @@ async function listHistory() {
   return docs.map(out);
 }
 
+// ---- Колекція 3: бронювання ----
+// Створює бронювання. З вікна приходять ЛИШЕ id (масив рядків по 24 символи 0-9 a-f).
+// Книги шукаємо в базі, а titles, count і total рахуємо самі за даними з бази.
+async function createReservation(bookIds) {
+  if (!Array.isArray(bookIds) || bookIds.length === 0 || bookIds.length > MAX_RESERVATION) {
+    throw new Error('Бронювання: від 1 до ' + MAX_RESERVATION + ' книг');
+  }
+  // toObjectId відхиляє все, що не є 24-символьним hex-рядком; прибираємо повтори
+  const ids = [...new Set(bookIds.map((id) => String(toObjectId(id))))];
+  const objectIds = ids.map(toObjectId);
+
+  const d = await connect();
+  const docs = await d.collection(BOOKS).find({ _id: { $in: objectIds } }).toArray();
+  if (docs.length !== ids.length) {
+    throw new Error('Деяких книг уже немає в каталозі. Оновіть список і спробуйте ще раз.');
+  }
+  const byId = new Map(docs.map((b) => [String(b._id), b]));
+  const ordered = ids.map((id) => byId.get(id));
+
+  const titles = ordered.map((b) => b.title);
+  const total = Math.round(ordered.reduce((s, b) => s + (Number(b.price) || 0), 0) * 100) / 100;
+  const doc = { bookIds: objectIds, titles, count: ordered.length, total, created_at: new Date() };
+  const res = await d.collection(RESERVATIONS).insertOne(doc);
+  // у вікно віддаємо id рядками
+  return { id: String(res.insertedId), bookIds: ids, titles, count: doc.count, total, created_at: doc.created_at };
+}
+
 async function close() {
   if (client) await client.close();
   client = null;
@@ -179,5 +208,6 @@ async function close() {
 module.exports = {
   connect, close,
   listBooks, createBook, updateBook, deleteBook,
-  addHistory, listHistory
+  addHistory, listHistory,
+  createReservation
 };

@@ -68,3 +68,26 @@ function validateBook(book) {
   }
   return { ok: true };
 }
+
+// Максимум книг в одному бронюванні (те саме правило перевіряє db.js).
+const MAX_RESERVATION = 20;
+
+// 6) ДОДАТИ В БРОНЮВАННЯ. Повертає НОВИЙ масив id (рядків).
+// Якщо id уже є, не рядок або список заповнений (20 книг) — повертає копію без змін.
+function addToReservation(ids, id) {
+  if (typeof id !== "string" || ids.includes(id) || ids.length >= MAX_RESERVATION) return [...ids];
+  return [...ids, id];
+}
+
+// 7) ПРИБРАТИ З БРОНЮВАННЯ. Повертає НОВИЙ масив id без вказаного.
+function removeFromReservation(ids, id) {
+  return ids.filter((x) => x !== id);
+}
+
+// 8) ПІДСУМОК СПИСКУ БРОНЮВАННЯ. Бере з books записи за id (у тому ж порядку,
+// невідомі id пропускає) і рахує підсумок наявною calcBooking.
+// Повертає { titles, count, total, items }.
+function reservationSummary(books, ids) {
+  const items = ids.map((id) => books.find((b) => b.id === id)).filter(Boolean);
+  return { ...calcBooking(items), items };
+}

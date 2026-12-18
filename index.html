@@ -33,6 +33,11 @@
           <span class="action__label">Обране</span>
           <span class="badge" id="favCount" hidden>0</span>
         </button>
+        <button class="action" id="resBtn" type="button" aria-label="Бронювання">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>
+          <span class="action__label">Бронювання</span>
+          <span class="badge" id="cartCount" hidden>0</span>
+        </button>
         <button class="action" id="accBtn" type="button" aria-label="Акаунт">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5.5 8-5.5s6.5 1.5 8 5.5"/></svg>
           <span class="action__label" id="accLabel">Акаунт</span>
@@ -157,6 +162,26 @@
       <h2 id="favModalTitle">Обране</h2>
       <ul class="fav-list" id="favList"></ul>
       <p class="empty" id="favEmpty">У вас ще немає обраних книг. Натисніть на серце біля книги, щоб додати її сюди.</p>
+    </div>
+  </dialog>
+  
+  <!-- Бронювання -->
+  <dialog class="modal" id="resModal" aria-labelledby="resModalTitle">
+    <button class="modal__close" type="button" data-close aria-label="Закрити">×</button>
+    <div class="modal__body">
+      <h2 id="resModalTitle">Бронювання</h2>
+      <ul class="fav-list" id="resList"></ul>
+      <p class="empty" id="resEmpty">У списку бронювання ще немає книг. Натисніть «Забронювати» біля книги, щоб додати її сюди.</p>
+      <div class="res-summary" id="resSummary" hidden>
+        <p><strong>Книги:</strong> <span id="resTitles"></span></p>
+        <p><strong>Кількість:</strong> <span id="resSumCount"></span></p>
+        <p class="res-summary__total"><strong>Сума:</strong> <span id="resTotal"></span></p>
+      </div>
+      <p class="form__error" id="resError" role="alert" hidden></p>
+      <div class="detail__buttons res-actions">
+        <button class="btn" type="button" id="resConfirm">Підтвердити бронювання</button>
+        <button class="btn btn--ghost" type="button" data-close>Закрити</button>
+      </div>
     </div>
   </dialog>
 

@@ -407,3 +407,19 @@ button { cursor: pointer; }
 }
 /* ===== Повідомлення в сітці каталогу («Завантаження…», помилка) на всю ширину ===== */
 .grid__msg { grid-column: 1 / -1; }
+
+/* ===== Бронювання ===== */
+/* Підсумок у вікні бронювання (кольори зі змінних, шрифт не менше 16px) */
+.res-summary { margin: 16px 0; padding: 12px 16px; border: 2px solid var(--orange-line); border-radius: 12px; background: var(--orange-soft); }
+.res-summary p { margin: 4px 0; font-size: 1rem; overflow-wrap: anywhere; }
+.res-summary .res-summary__total { font-size: 1.2rem; font-weight: 800; color: var(--orange-dark); }
+.res-actions { margin-top: 16px; }
+.modal__body #resError { margin-top: 12px; }
+
+/* Кнопка «Забронювати» на картці книги */
+.card__reserve { width: 100%; padding: 8px 14px; font-size: 1rem; }
+.card__reserve[aria-pressed="true"] { background: var(--orange-soft); }
+
+@media (max-width: 720px) {
+  .card__reserve { padding: 6px 10px; }
+}
