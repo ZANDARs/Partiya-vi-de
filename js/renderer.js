@@ -1,6 +1,11 @@
 "use strict";
 
-/* Дані (BOOKS, CATEGORIES) беремо з data/books.js */
+/* З data/books.js використовуємо ТІЛЬКИ CATEGORIES.
+   Книги тепер приходять з бази через window.api (preload.js):
+   усі методи повертають { ok: true, data } або { ok: false, error }. */
+
+// Список книг, завантажений з бази (id кожної книги — РЯДОК від MongoDB)
+let books = [];
 
 
 /* ===== Стан ===== */
@@ -8,9 +13,13 @@ const state = {
   category: "Усі",
   sort: "popular",
   query: "",
-  favorites: load("pvd:favorites", []),
+  // в обраному лишаємо лише рядкові id; старі числові id (з масиву-заглушки) ігноруємо
+  favorites: load("pvd:favorites", []).filter((x) => typeof x === "string"),
   user: load("pvd:user", null),
-  slide: 0
+  slide: 0,
+  loading: true,   // true, поки йде завантаження списку з бази
+  loadError: "",   // текст помилки завантаження (якщо була)
+  saving: false    // true, поки форма зберігається (захист від подвійного Enter)
 };
 
 function load(key, fallback) {
@@ -25,7 +34,6 @@ const $ = (sel) => document.querySelector(sel);
 const money = (n) => `${n} ₴`;
 const isFav = (id) => state.favorites.includes(id);
 const esc = (v) => String(v).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
-//const norm = (s) => s.toLowerCase().replace(/[’'`ʼ]/g, "'");
 
 function coverHTML(book, size = "") {
   const [c1, c2] = book.colors;
@@ -80,7 +88,7 @@ window.addEventListener("resize", updateActiveScreen);
 /* ===== Фільтрація та сортування ===== */
 function getVisibleBooks() {
   // пошук за назвою й автором робить searchBooks з js/app.js, категорію фільтруємо тут
-  const list = searchBooks(BOOKS, state.query)
+  const list = searchBooks(books, state.query)
     .filter((b) => state.category === "Усі" || b.category === state.category);
   const by = {
     popular:   (a, b) => b.popularity - a.popularity,
@@ -97,7 +105,7 @@ function getVisibleBooks() {
 /* ===== Категорії ===== */
 function renderCategories() {
   $("#categories").innerHTML = CATEGORIES.map((c) => {
-    const n = c === "Усі" ? BOOKS.length : BOOKS.filter((b) => b.category === c).length;
+    const n = c === "Усі" ? books.length : books.filter((b) => b.category === c).length;
     return `<li><button type="button" class="cat-btn" data-cat="${c}" aria-pressed="${c === state.category}">
       <span>${c}</span><small>${n}</small></button></li>`;
   }).join("");
@@ -105,8 +113,23 @@ function renderCategories() {
 
 /* ===== Каталог ===== */
 function renderGrid() {
-  const books = getVisibleBooks();
-  $("#grid").innerHTML = books.map((b) => `
+  // Поки йде завантаження — показуємо текст замість карток
+  if (state.loading) {
+    $("#grid").innerHTML = '<p class="empty grid__msg">Завантаження…</p>';
+    $("#empty").hidden = true;
+    $("#resultCount").textContent = "";
+    return;
+  }
+  // Якщо база не відповіла — показуємо помилку червоним і кнопку повтору
+  if (state.loadError) {
+    $("#grid").innerHTML = `<p class="form__error grid__msg">${esc(state.loadError)}</p>
+      <button class="btn grid__msg" type="button" data-reload>Спробувати знову</button>`;
+    $("#empty").hidden = true;
+    $("#resultCount").textContent = "";
+    return;
+  }
+  const visible = getVisibleBooks();
+  $("#grid").innerHTML = visible.map((b) => `
     <article class="card">
       <button class="heart" type="button" data-fav="${b.id}" aria-pressed="${isFav(b.id)}"
         aria-label="${isFav(b.id) ? "Прибрати з обраного" : "Додати в обране"}: ${esc(b.title)}">${heartSVG}</button>
@@ -121,15 +144,15 @@ function renderGrid() {
       </div>
     </article>`).join("");
 
-  $("#empty").hidden = books.length > 0;
-  const n = books.length;
+  $("#empty").hidden = visible.length > 0;
+  const n = visible.length;
   const word = n % 10 === 1 && n % 100 !== 11 ? "книга" : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? "книги" : "книг";
   $("#resultCount").textContent = `${n} ${word}`;
 }
 
 /* ===== Банер (екран 1) ===== */
-const topBooks = () => [...BOOKS].sort((a, b) => b.popularity - a.popularity).slice(0, 5);
-let popular = topBooks();
+const topBooks = () => [...books].sort((a, b) => b.popularity - a.popularity).slice(0, 5);
+let popular = [];
 let autoplay;
 
 function renderBanner() {
@@ -175,7 +198,7 @@ function updateFavCount() {
 }
 
 function toggleFav(id) {
-  const book = BOOKS.find((b) => b.id === id);
+  const book = books.find((b) => b.id === id);
   if (!book) return;
   if (isFav(id)) {
     state.favorites = state.favorites.filter((x) => x !== id);
@@ -193,7 +216,7 @@ function toggleFav(id) {
 }
 
 function renderFavList() {
-  const items = state.favorites.map((id) => BOOKS.find((b) => b.id === id)).filter(Boolean);
+  const items = state.favorites.map((id) => books.find((b) => b.id === id)).filter(Boolean);
   $("#favEmpty").hidden = items.length > 0;
   $("#favList").innerHTML = items.map((b) => `
     <li class="fav-item">
@@ -205,7 +228,7 @@ function renderFavList() {
 
 /* ===== Вікно книги ===== */
 function openBook(id) {
-  const b = BOOKS.find((x) => x.id === id);
+  const b = books.find((x) => x.id === id);
   if (!b) return;
   $("#bookModalBody").innerHTML = `
     <div class="detail">
@@ -221,6 +244,7 @@ function openBook(id) {
           <button class="btn btn--ghost" type="button" data-edit="${b.id}">Редагувати</button>
           <button class="btn btn--ghost" type="button" data-delete="${b.id}">Видалити</button>
         </div>
+        <p class="form__error" id="detailError" role="alert" hidden></p>
       </div>
     </div>`;
   const dlg = $("#bookModal");
@@ -324,20 +348,8 @@ $("#logoutBtn").addEventListener("click", () => {
   toast("Ви вийшли з акаунта");
 });
 
-/* ===== Форма додавання / редагування книги ===== */
-// Enter у полі форми зберігає (це звичайний submit), Esc закриває вікно (<dialog>).
-// Зміни поки живуть лише в пам'яті: після перезапуску повертається масив з data/books.js.
-// Коли додамо MongoDB, збереження перенесемо в базу.
-const COVER_PALETTE = [["#ff7a00", "#ffb066"], ["#c94f00", "#ff8a2b"], ["#2a1d12", "#7a4a1d"], ["#e86a00", "#ffc27a"]];
-
-$("#bfCategory").innerHTML = CATEGORIES.filter((c) => c !== "Усі")
-  .map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
-
-// BOOKS — const, тому не можемо присвоїти йому новий масив:
-// замінюємо вміст масиву на новий результат з app.js (addBook / removeBook)
-function setBooks(next) {
-  BOOKS.splice(0, BOOKS.length, ...next);
-}
+/* ===== Робота з базою: завантаження, додавання, редагування, видалення ===== */
+// Усі виклики window.api — з async/await. Відповідь завжди { ok, data } або { ok, error }.
 
 // Перемалювати все, що залежить від списку книг
 function refreshBooks() {
@@ -349,11 +361,40 @@ function refreshBooks() {
   if ($("#favModal").open) renderFavList();
 }
 
+// Завантажити список книг з бази. silent = true — без напису «Завантаження…»
+async function loadBooks({ silent = false } = {}) {
+  if (!silent) {
+    state.loading = true;
+    renderGrid();
+  }
+  state.loadError = "";
+  try {
+    const res = await window.api.booksList();
+    if (res.ok) {
+      books = res.data;
+    } else {
+      state.loadError = res.error;
+    }
+  } catch (err) {
+    state.loadError = "Не вдалося зв'язатися з main.js. Перезапустіть програму.";
+    console.error(err);
+  }
+  state.loading = false;
+  refreshBooks();
+}
+
+/* ===== Форма додавання / редагування книги ===== */
+// Enter у полі форми зберігає (це звичайний submit), Esc закриває вікно (<dialog>).
+const COVER_PALETTE = [["#ff7a00", "#ffb066"], ["#c94f00", "#ff8a2b"], ["#2a1d12", "#7a4a1d"], ["#e86a00", "#ffc27a"]];
+
+$("#bfCategory").innerHTML = CATEGORIES.filter((c) => c !== "Усі")
+  .map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+
 function openBookForm(id) {
-  const b = id ? BOOKS.find((x) => x.id === id) : null;
+  const b = id ? books.find((x) => x.id === id) : null;
   if ($("#bookModal").open) $("#bookModal").close();
   $("#bookFormTitle").textContent = b ? "Редагувати книгу" : "Нова книга";
-  $("#bfId").value = b ? b.id : "";
+  $("#bfId").value = b ? b.id : "";   // id — рядок
   $("#bfTitle").value = b ? b.title : "";
   $("#bfAuthor").value = b ? b.author : "";
   $("#bfCategory").value = b ? b.category : CATEGORIES[1];
@@ -365,20 +406,28 @@ function openBookForm(id) {
   $("#bfTitle").focus();
 }
 
-function deleteBook(id) {
-  const b = BOOKS.find((x) => x.id === id);
-  if (!b || !confirm(`Видалити книгу «${b.title}»?`)) return;
-  setBooks(removeBook(BOOKS, id)); // видалення за id (app.js)
-  state.favorites = state.favorites.filter((x) => x !== id);
-  save("pvd:favorites", state.favorites);
-  $("#bookModal").close();
-  refreshBooks();
-  toast(`«${b.title}» видалено`);
+// Видалення за id (рядок) з підтвердженням
+async function deleteBook(id) {
+  const b = books.find((x) => x.id === id);
+  if (!b || !confirm("Видалити запис?")) return;
+  try {
+    const res = await window.api.booksDelete(id);
+    if (!res.ok) return showError("#detailError", res.error);
+    state.favorites = state.favorites.filter((x) => x !== id);
+    save("pvd:favorites", state.favorites);
+    $("#bookModal").close();
+    await loadBooks({ silent: true });
+    toast(`«${b.title}» видалено`);
+  } catch (err) {
+    showError("#detailError", "Не вдалося зв'язатися з main.js.");
+    console.error(err);
+  }
 }
 
-$("#bookForm").addEventListener("submit", (e) => {
+$("#bookForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const id = Number($("#bfId").value) || null;
+  if (state.saving) return; // уже зберігається — ігноруємо повторний Enter
+  const id = $("#bfId").value; // порожній рядок = нова книга; інакше id запису (рядок)
   const title = $("#bfTitle").value.trim();
   const author = $("#bfAuthor").value.trim();
   const category = $("#bfCategory").value;
@@ -386,7 +435,7 @@ $("#bookForm").addEventListener("submit", (e) => {
   const price = Number($("#bfPrice").value);
   const desc = $("#bfDesc").value.trim();
 
-  // перевірка назви (не порожня, до 50 символів) і ціни (число > 0) — validateBook з app.js
+  // Швидка перевірка у вікні (остаточну перевірку все одно робить db.js)
   const check = validateBook({ title, price });
   if (!check.ok) return showError("#bookFormError", check.error);
   if (author.length < 2) return showError("#bookFormError", "Введіть автора (щонайменше 2 символи).");
@@ -394,18 +443,35 @@ $("#bookForm").addEventListener("submit", (e) => {
     return showError("#bookFormError", "Рік має бути цілим числом від 1000 до поточного.");
   }
 
-  if (id) {
-    // редагування існуючої книги
-    Object.assign(BOOKS.find((x) => x.id === id), { title, author, category, year, price, desc });
-    toast(`«${title}» оновлено`);
-  } else {
-    // нова книга
-    const colors = COVER_PALETTE[BOOKS.length % COVER_PALETTE.length];
-    setBooks(addBook(BOOKS, { title, author, category, year, price, desc, popularity: 50, colors })); // id дає addBook
-    toast(`«${title}» додано в каталог`);
+  const submitBtn = $("#bookForm button[type=submit]");
+  state.saving = true;
+  submitBtn.disabled = true;
+  try {
+    let res;
+    if (id) {
+      // Редагування: передаємо ПОВНИЙ об'єкт (зі старими popularity, colors, ink)
+      const old = books.find((x) => x.id === id);
+      if (!old) return showError("#bookFormError", "Книгу не знайдено. Оновіть список.");
+      const full = { title, author, category, year, price, desc, popularity: old.popularity, colors: old.colors };
+      if (old.ink) full.ink = old.ink;
+      res = await window.api.booksUpdate(id, full);
+    } else {
+      // Нова книга: id створить MongoDB
+      const colors = COVER_PALETTE[books.length % COVER_PALETTE.length];
+      res = await window.api.booksCreate({ title, author, category, year, price, desc, popularity: 50, colors });
+    }
+    if (!res.ok) return showError("#bookFormError", res.error);
+    showError("#bookFormError");
+    $("#bookFormModal").close();
+    await loadBooks({ silent: true });
+    toast(id ? `«${title}» оновлено` : `«${title}» додано в каталог`);
+  } catch (err) {
+    showError("#bookFormError", "Не вдалося зв'язатися з main.js.");
+    console.error(err);
+  } finally {
+    state.saving = false;
+    submitBtn.disabled = false;
   }
-  $("#bookFormModal").close();
-  refreshBooks();
 });
 
 $("#addBookBtn").addEventListener("click", () => openBookForm(null));
@@ -414,17 +480,19 @@ $("#addBookBtn").addEventListener("click", () => openBookForm(null));
 document.addEventListener("click", (e) => {
   const t = e.target;
 
+  if (t.closest("[data-reload]")) { loadBooks(); return; }
+
   const fav = t.closest("[data-fav]");
-  if (fav) { toggleFav(Number(fav.dataset.fav)); return; }
+  if (fav) { toggleFav(fav.dataset.fav); return; }
 
   const open = t.closest("[data-open]");
-  if (open) { openBook(Number(open.dataset.open)); return; }
+  if (open) { openBook(open.dataset.open); return; }
 
   const edit = t.closest("[data-edit]");
-  if (edit) { openBookForm(Number(edit.dataset.edit)); return; }
+  if (edit) { openBookForm(edit.dataset.edit); return; }
 
   const del = t.closest("[data-delete]");
-  if (del) { deleteBook(Number(del.dataset.delete)); return; }
+  if (del) { deleteBook(del.dataset.delete); return; }
 
   const cat = t.closest("[data-cat]");
   if (cat) { state.category = cat.dataset.cat; renderCategories(); renderGrid(); return; }
@@ -509,3 +577,4 @@ renderAccount();
 updateFavCount();
 updateActiveScreen();
 startAutoplay();
+loadBooks(); // завантажуємо книги з бази

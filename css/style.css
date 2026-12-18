@@ -405,3 +405,5 @@ button { cursor: pointer; }
   .slide .cover .cover__author { display: none; }
   .catalog__head { flex-wrap: wrap; }
 }
+/* ===== Повідомлення в сітці каталогу («Завантаження…», помилка) на всю ширину ===== */
+.grid__msg { grid-column: 1 / -1; }

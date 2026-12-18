@@ -1,44 +1,62 @@
-// main.js — "головний процес" Electron.
-// Він запускається першим, створює вікно програми і завантажує в нього index.html.
-// Пізніше саме тут (або в окремому файлі) ми підключатимемо MongoDB.
+// main.js — головний процес Electron.
+// Створює вікно, підключається до бази (через db.js) і відповідає на запити вікна (IPC).
 
+require('dotenv').config(); // читає файл .env (там лежить MONGODB_URI)
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
+const db = require('./js/db');
 
-// Функція, яка створює вікно програми
 function createWindow() {
   const win = new BrowserWindow({
-    width: 1100,   // ширина вікна
-    height: 750,   // висота вікна
-    title: 'Книгарня «Партія Ви-Де»',
+    width: 1100,
+    height: 750,
+    minWidth: 1024,
+    minHeight: 700,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'), // підключаємо місток
-      nodeIntegration: false,  // вимкнено заради безпеки: сторінка не має прямого доступу до Node.js
-      contextIsolation: true   // ізоляція сторінки від Electron (теж для безпеки)
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,  // сторінка ізольована від Electron
+      nodeIntegration: false   // у сторінці немає прямого доступу до Node.js
     }
   });
-
-  win.setMenuBarVisibility(false); // ховаємо стандартне меню зверху
-  win.loadFile('index.html');      // завантажуємо нашу сторінку
+  win.loadFile('index.html');
 }
 
-// Канал 'ping': сторінка питає "ти тут?", main.js відповідає.
-// Так само пізніше додамо канали для MongoDB (книги, акаунти, бронювання).
-ipcMain.handle('ping', async () => {
-  return { ok: true, data: 'pong' };
-});
+// Обгортка для каналів: завжди повертає { ok: true, data }
+// або { ok: false, error: 'текст' }
+function handle(channel, fn) {
+  ipcMain.handle(channel, async (event, ...args) => {
+    try {
+      return { ok: true, data: await fn(...args) };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+}
 
-// Коли Electron готовий — створюємо вікно
-app.whenReady().then(() => {
+// ---- Канали (назви мають збігатися з preload.js літера в літеру) ----
+handle('ping', async () => 'pong');
+handle('books:list', () => db.listBooks());
+handle('books:create', (data) => db.createBook(data));
+handle('books:update', (id, data) => db.updateBook(id, data));
+handle('books:delete', (id) => db.deleteBook(id));
+handle('history:list', () => db.listHistory());
+handle('history:create', (action) => db.addHistory(action));
+
+app.whenReady().then(async () => {
+  try {
+    await db.connect();
+  } catch (err) {
+    console.error(err.message); // програма все одно відкриється
+  }
   createWindow();
-
-  // macOS: якщо клікнули на іконку, а вікон немає — створюємо нове
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
 
-// Коли закрито всі вікна — виходимо з програми (крім macOS)
+// Закриваємо з'єднання з базою перед виходом
+app.on('before-quit', () => { db.close(); });
+
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
