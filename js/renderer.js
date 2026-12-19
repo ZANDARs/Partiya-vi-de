@@ -643,6 +643,19 @@ document.addEventListener("keydown", (e) => {
 });
 
 const hero = $("#screen-home");
+// Гаряча клавіша Ctrl+N (на Mac Cmd+N): відкриває форму додавання книги.
+// Не спрацьовує, якщо відкрите будь-яке вікно <dialog open> або курсор у полі вводу.
+// Перевіряємо e.code (фізична клавіша N), щоб працювало і в українській розкладці.
+document.addEventListener("keydown", (e) => {
+  if (e.code !== "KeyN" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.repeat) return;
+
+  const el = e.target instanceof Element ? e.target : null;
+  if (el && el.closest("input, select, textarea, [contenteditable]")) return;
+  if (document.querySelector("dialog[open]")) return;
+
+  e.preventDefault();
+  openBookForm(null); // відкриває форму й ставить курсор у поле «Назва»
+});
 hero.addEventListener("mouseenter", stopAutoplay);
 hero.addEventListener("mouseleave", startAutoplay);
 hero.addEventListener("focusin", stopAutoplay);

@@ -4,7 +4,8 @@
   "description": "Десктопна програма книгарні «Партія Ви-Де»",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "build": "electron-builder"
   },
   "license": "ISC",
   "dependencies": {
@@ -12,6 +13,19 @@
     "mongodb": "^7.10.1"
   },
   "devDependencies": {
-    "electron": "^45.8.2"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+    "build": {
+    "appId": "com.partiya.vide",
+    "productName": "Партія Ви-Де",
+    "directories": { "output": "dist" },
+    "files": ["**/*", "!.env", "!SPEC.md", "!README.md"],
+    "win": { "target": "nsis" },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "partiya-vi-de-setup-${version}.${ext}"
+    }
   }
 }
